@@ -8,6 +8,12 @@ description: Publish and update static HTML artifacts at stable, access-controll
 Use Send Artifact when the user asks to share, publish, host, or update an HTML report,
 dashboard, prototype, one-pager, or other static artifact.
 
+Do not include protected health information, government identifiers, payment-card data,
+biometric identifiers, passwords, API keys, or authentication codes in artifacts,
+uploaded files, or comments. Use fictional or redacted content instead. Before
+sending content, check what is already available and offer redaction when needed;
+do not solicit restricted values or publish changed content without the user's agreement.
+
 ## Publish now (no account)
 
 One request. Send the HTML as the body and read the two links back:
