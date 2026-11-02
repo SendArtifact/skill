@@ -60,7 +60,7 @@ An account request with invalid credentials must stop and reconnect.
 Read metadata and every file before updating; supply the returned `baseRevision`
 and preserve assets. After an uncertain write, inspect before trying again.
 
-The connector offers current artifact reads, publishing/claiming, sharing settings,
+The connector offers current artifact reads, publishing, sharing settings,
 and separate feedback reply/resolve tools. History, rollback and readership
 analytics remain in the CLI/dashboard. Discover exact tool parameters using
 `tools/list`; never invent a capability from the broader CLI manual below.
