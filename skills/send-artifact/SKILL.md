@@ -54,6 +54,13 @@ key: `POST /v1/claim` with `{"token"}` (Bearer), or
 
 MCP tool discovery is public. `publish_artifact` sends either complete `html`
 or a complete `files` bundle (UTF-8 text/base64 binary), up to 25 MiB decoded.
+For photos, fonts and other files too large to type as base64, call
+`create_upload` with the relative paths the page references, then send the
+bytes to its `uploadUrl` (`curl -T photo.jpg <uploadUrl>/images/photo.jpg`, or
+POST a zip of the folder). Without a shell, give the user its `pageUrl` to add
+the files in a browser, and confirm with `get_upload`. Publish with
+`publish_artifact` and the `uploadId`; staged paths are kept, so relative
+references resolve. On updates, `keepExistingFiles: true` keeps unchanged assets.
 Use `destination: "account"` for account publishing; use `"temporary"` only
 when the user wants a seven-day unlisted page and a separate private claim link.
 An account request with invalid credentials must stop and reconnect.
@@ -101,14 +108,19 @@ correct content types. A successful publish or visible shell title alone
 does not verify the assets. Opening the content URL directly does not
 reproduce the iframe sandbox. Keep token-bearing content URLs private.
 
-## Guard browser storage
+## Browser storage persists, but guard it
 
-The iframe sandbox has no `allow-same-origin`: even reading
-`window.localStorage` or `window.sessionStorage` can throw `SecurityError`
-before `getItem` runs. Put the property access and every read/write inside
-`try/catch`, including React state initializers. Keep current state in React
-or memory when storage is unavailable; it will not persist across reloads.
-Example for a theme initializer:
+`localStorage` and `sessionStorage` work inside a published artifact
+and survive reloads: Send Artifact keeps them for each reader, on their
+device, up to 256 KB per artifact. Other artifacts can't read them and
+nothing is sent to a server. A checklist, a theme toggle or a form draft
+can save state the ordinary way.
+
+Still put the property access and every read/write inside `try/catch`,
+including React state initializers. The page can be opened outside Send
+Artifact, where the sandbox makes storage throw `SecurityError`, and
+`setItem` throws `QuotaExceededError` past the cap. Keep current state
+in React or memory as well. Example for a theme initializer:
 
 ```js
 function readTheme() {
@@ -122,6 +134,8 @@ function saveTheme(theme) {
 ```
 
 Call `setTheme(nextTheme)` even when `saveTheme(nextTheme)` cannot persist.
+Storage belongs to one reader on one device: for state that every reader
+should see, publish it in the page itself.
 Smoke-check the published shell: confirm the app mounts, exercise its
 controls, and reload while checking the iframe console.
 
@@ -135,9 +149,10 @@ then use the saved API key:
 ```bash
 npx @sendartifact/cli claim CLAIM_URL --slug my-app
 # Read the live artifact before editing; it may have changed elsewhere.
+# The read prints its Revision.
 npx @sendartifact/cli read my-app --out live-index.html
-# Make the fix and rebuild dist, then publish with the saved key:
-npx @sendartifact/cli publish ./dist --slug my-app
+# Make the fix and rebuild dist, then publish on top of that revision:
+npx @sendartifact/cli publish ./dist --slug my-app --base-revision REVISION
 ```
 
 Keep using the slug you claimed with (`my-app`) on retries: it is the
@@ -244,6 +259,18 @@ Choose a stable, descriptive kebab-case slug: it is the artifact's name.
 Republishing the same slug creates an immutable version and keeps the URL
 unchanged. Never invent a new slug for a routine edit.
 
+The owner can also edit the page on Send Artifact, or apply a comment there,
+so the live version may be newer than your files. Updating an existing
+artifact therefore needs the revision you built on, like a git base commit. A
+directory you published from, or exported with `read --out-dir`, remembers its
+revision in `.sendartifact.json` and sends it for you; otherwise pass
+`--base-revision`. When the live version is newer, the publish fails with
+`VERSION_CONFLICT` (or `BASE_REVISION_REQUIRED` when no revision was known)
+and names who changed it. Then read the live artifact into a new directory,
+re-apply your change there, and publish that. Never pair a new revision with
+your old files, and use `--force` only when the user asks to discard the
+newer version.
+
 Share the `url` the publish returns, exactly as given. Unless the artifact
 is public it ends in a random key that keeps the link unguessable, so never
 build a link from the handle and slug.
@@ -311,9 +338,9 @@ results/errors; failed writes are never automatically retried. If a response
 is lost, inspect the target before another write. A lost anonymous response
 cannot recover its private claim link.
 
-1. `npx @sendartifact/cli read <slug> --out-dir ./artifact-edit --json` to export the complete live bundle to a new directory. Keep its returned `revision`.
+1. `npx @sendartifact/cli read <slug> --out-dir ./artifact-edit --json` to export the complete live bundle to a new directory. It records the returned `revision` there.
 2. Edit locally, keeping every supporting relative asset together. A plain `read` exports only one file.
-3. `npx @sendartifact/cli publish ./artifact-edit --slug <slug> --base-revision <revision> --json` with the returned revision. A conflict means read again and reconcile; never overwrite a newer edit blindly. Missing files are rejected unless their removal is intentional and `--allow-remove-files` is supplied.
+3. `npx @sendartifact/cli publish ./artifact-edit --slug <slug> --json`; it sends the recorded revision. A conflict means the page changed since your read: read again into a new directory, re-apply your edit there, and publish that. Never overwrite a newer edit blindly. Missing files are rejected unless their removal is intentional and `--allow-remove-files` is supplied.
 4. Return the stable URL and new version number.
 
 Use `npx @sendartifact/cli analytics <slug>` for readership counts. A view
@@ -338,7 +365,7 @@ or address feedback on a published artifact:
    of the block they clicked, or empty for a pin on a spot.
 2. `npx @sendartifact/cli read <slug> --out-dir ./artifact-edit --json` and locate each quoted passage in the live HTML. Keep the returned revision and every supporting file.
 3. Make the edits locally.
-4. `npx @sendartifact/cli publish ./artifact-edit --slug <slug> --base-revision <revision> --json` with the SAME slug — one complete-bundle republish covering all edits. Reconcile any revision conflict before publishing.
+4. `npx @sendartifact/cli publish ./artifact-edit --slug <slug> --json` with the SAME slug — one complete-bundle republish covering all edits, sent with the revision the read recorded. On a conflict, read again and re-apply the edits before publishing.
 5. `npx @sendartifact/cli reply <slug> <comment-id> --body "…"` for each
    addressed comment, with a concrete reply naming what changed. The reply is
    shown to the commenter — never just "done".
